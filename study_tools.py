@@ -1,4 +1,5 @@
 """Helpers without any AI in them, so they can be tested without a key or a model."""
+import re
 
 
 def sample_text(text, limit=12000, parts=6):
@@ -44,3 +45,11 @@ def chat_markdown(history, read=str):
     names = {"user": "Question", "assistant": "Answer"}
     parts = [f"## {names.get(message['role'], message['role'])}\n\n{read(message['content']).strip()}" for message in history]
     return "\n\n".join(["# Chat about my notes", *parts]) + "\n"
+
+
+def clean_text(text):
+    """PDFs often contain "photosyn-\\nthesis" and many empty lines, which makes answers worse."""
+    text = text.replace("\u00ad", "").replace("\r\n", "\n")
+    text = re.sub(r"([a-z])-\n([a-z])", r"\1\2", text)
+    text = re.sub(r"[ \t\u00a0]+", " ", text)
+    return re.sub(r" ?\n ?(\n ?)+", "\n\n", text).strip()

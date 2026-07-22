@@ -11,7 +11,7 @@ from langchain_classic.chains import create_history_aware_retriever, create_retr
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
-from study_tools import LEVELS, chat_markdown, describe_notes, source_list, study_prompt
+from study_tools import LEVELS, chat_markdown, clean_text, describe_notes, source_list, study_prompt
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
@@ -29,7 +29,7 @@ def read_pdf(file):
     path = getattr(file, "name", file)
     name = os.path.basename(path)
     return [
-        (page.extract_text() or "", {"file": name, "page": number})
+        (clean_text(page.extract_text() or ""), {"file": name, "page": number})
         for number, page in enumerate(pypdf.PdfReader(path).pages, start=1)
     ]
 

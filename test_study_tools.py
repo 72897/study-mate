@@ -30,3 +30,8 @@ def test_the_prompt_has_the_choices_of_the_user():
 def test_a_chat_becomes_markdown():
     history = [{"role": "user", "content": "What is ATP? "}, {"role": "assistant", "content": "Energy."}]
     assert tools.chat_markdown(history) == "# Chat about my notes\n\n## Question\n\nWhat is ATP?\n\n## Answer\n\nEnergy.\n"
+
+
+def test_pdf_text_is_cleaned():
+    assert tools.clean_text("photosyn-\nthesis  is\u00a0a\n \n\n\nprocess ") == "photosynthesis is a\n\nprocess"
+    assert tools.clean_text("pages 3-\n4 and X-\nRay") == "pages 3-\n4 and X-\nRay"
