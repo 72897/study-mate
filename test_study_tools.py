@@ -35,3 +35,10 @@ def test_a_chat_becomes_markdown():
 def test_pdf_text_is_cleaned():
     assert tools.clean_text("photosyn-\nthesis  is\u00a0a\n \n\n\nprocess ") == "photosynthesis is a\n\nprocess"
     assert tools.clean_text("pages 3-\n4 and X-\nRay") == "pages 3-\n4 and X-\nRay"
+
+
+def test_key_terms():
+    text = "The cell has a membrane. " * 5 + "Which membrane? Mitochondria, mitochondria and Mitochondria. Once."
+    assert tools.key_terms(text) == ["membrane", "cell", "mitochondria"]
+    assert tools.key_terms(text, 1) == ["membrane"]
+    assert tools.key_terms("") == []

@@ -11,7 +11,7 @@ from langchain_classic.chains import create_history_aware_retriever, create_retr
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
-from study_tools import LEVELS, chat_markdown, clean_text, describe_notes, source_list, study_prompt
+from study_tools import LEVELS, chat_markdown, clean_text, describe_notes, key_terms, source_list, study_prompt
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
@@ -99,7 +99,11 @@ def upload_pdfs_handler(files, api_key, model_name, temp_val):
         # Create QA Chain
         qa_chain = create_qa_chain(vectorstore, llm)
         
-        return f"✅ Notes are ready: {describe_notes(all_text, len(files))}", qa_chain, all_text, []
+        terms = ", ".join(key_terms(all_text))
+        status = f"✅ Notes are ready: {describe_notes(all_text, len(files))}"
+        if terms:
+            status += f"\nMain terms: {terms}"
+        return status, qa_chain, all_text, []
     except Exception as e:
         return f"❌ Processing failed: {str(e)}", None, "", []
 def user_msg(user_message, history):

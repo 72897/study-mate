@@ -1,5 +1,6 @@
 """Helpers without any AI in them, so they can be tested without a key or a model."""
 import re
+from collections import Counter
 
 
 def sample_text(text, limit=12000, parts=6):
@@ -53,3 +54,18 @@ def clean_text(text):
     text = re.sub(r"([a-z])-\n([a-z])", r"\1\2", text)
     text = re.sub(r"[ \t\u00a0]+", " ", text)
     return re.sub(r" ?\n ?(\n ?)+", "\n\n", text).strip()
+
+
+COMMON = set(
+    "about above after again against also although among another because been before being below between both cannot could does "
+    "doing down during each example figure first following from have having here into itself just later like made make many more "
+    "most much must only other over page part same second several shall should show shown since some such than that their them "
+    "then there therefore these they this those through thus time under until used using very well were what when where whether "
+    "which while will with within without would your".split()
+)
+
+
+def key_terms(text, most=8):
+    """Words that come at least three times. Plain counting, so it is instant and costs nothing."""
+    words = [word for word in re.findall(r"[^\W\d_]{4,}", text.lower()) if word not in COMMON]
+    return [word for word, count in Counter(words).most_common(most) if count >= 3]
