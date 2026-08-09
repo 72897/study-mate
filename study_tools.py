@@ -69,3 +69,21 @@ def key_terms(text, most=8):
     """Words that come at least three times. Plain counting, so it is instant and costs nothing."""
     words = [word for word in re.findall(r"[^\W\d_]{4,}", text.lower()) if word not in COMMON]
     return [word for word, count in Counter(words).most_common(most) if count >= 3]
+
+
+def find_pages(pages, query, most=20):
+    """pages is a list of (text, {"file", "page"}). Returns Markdown with a piece of text around each hit."""
+    query = " ".join(query.split())
+    if len(query) < 2:
+        return "Write at least two letters."
+    pattern = re.compile(r"\s+".join(re.escape(word) for word in query.split(" ")), re.I)
+    lines = []
+    for text, place in pages:
+        match = pattern.search(text)
+        if match:
+            piece = " ".join(text[max(0, match.start() - 80) : match.end() + 80].split())
+            lines.append(f"- **{place['file']} p. {place['page']}**: ...{piece}...")
+    if not lines:
+        return "Nothing found. Try another word, or ask in the chat."
+    more = f"\n\n{len(lines) - most} more pages" if len(lines) > most else ""
+    return f"Found on {len(lines)} {'page' if len(lines) == 1 else 'pages'}\n\n" + "\n".join(lines[:most]) + more

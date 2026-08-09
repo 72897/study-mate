@@ -11,7 +11,7 @@ from langchain_classic.chains import create_history_aware_retriever, create_retr
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
-from study_tools import LEVELS, chat_markdown, clean_text, describe_notes, key_terms, source_list, study_prompt
+from study_tools import LEVELS, chat_markdown, clean_text, describe_notes, find_pages, key_terms, source_list, study_prompt
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
@@ -43,7 +43,7 @@ def build_vectorstore(files):
     vectorstore = Chroma.from_documents(
         chunks, embedding=embeddings, collection_name=f"notes-{uuid.uuid4().hex}"
     )
-    return vectorstore, "\n".join(text for text, _ in pages)
+    return vectorstore, "\n".join(text for text, _ in pages), pages
 
 
 def create_qa_chain(vectorstore, llm):
@@ -87,11 +87,11 @@ def create_qa_chain(vectorstore, llm):
     return qa_chain
 def upload_pdfs_handler(files, api_key, model_name, temp_val):
     if not files:
-        return "⚠️ No files uploaded.", None, "", []
+        return "⚠️ No files uploaded.", None, "", [], []
     
     try:
         # Build vector store
-        vectorstore, all_text = build_vectorstore(files)
+        vectorstore, all_text, pages = build_vectorstore(files)
         
         # Instantiate LLM
         llm = get_llm(api_key, model_name, temp_val)
@@ -103,9 +103,9 @@ def upload_pdfs_handler(files, api_key, model_name, temp_val):
         status = f"✅ Notes are ready: {describe_notes(all_text, len(files))}"
         if terms:
             status += f"\nMain terms: {terms}"
-        return status, qa_chain, all_text, []
+        return status, qa_chain, all_text, [], pages
     except Exception as e:
-        return f"❌ Processing failed: {str(e)}", None, "", []
+        return f"❌ Processing failed: {str(e)}", None, "", [], []
 def user_msg(user_message, history):
     if not user_message:
         return "", history
@@ -213,6 +213,7 @@ document.addEventListener("DOMContentLoaded", function() {
     # Stateful session variables
     qa_chain_state = gr.State(None)
     lecture_text_state = gr.State("")
+    pages_state = gr.State([])
     with gr.Row():
         # Sidebar config
         with gr.Column(scale=1, min_width=320):
@@ -265,6 +266,9 @@ document.addEventListener("DOMContentLoaded", function() {
                     clear_btn = gr.ClearButton([query_input, chatbot], value="🗑️ Clear Chat")
                     save_btn = gr.Button("Save chat")
                     chat_file = gr.File(label="Chat as Markdown", interactive=False)
+                with gr.Tab("🔎 Find"):
+                    find_input = gr.Textbox(label="Exact words", placeholder="Press Enter to search all pages")
+                    find_output = gr.Markdown()
                 with gr.Tab("🃏 Study Center"):
                     flash_count = gr.Slider(3, 15, value=5, step=1, label="How many of each")
                     flash_level = gr.Radio(list(LEVELS), value="Exam", label="Level")
@@ -278,8 +282,9 @@ document.addEventListener("DOMContentLoaded", function() {
     upload_btn.click(
         fn=upload_pdfs_handler,
         inputs=[pdf_input, api_key_input, model_dropdown, temp_slider],
-        outputs=[status_output, qa_chain_state, lecture_text_state, chatbot]
+        outputs=[status_output, qa_chain_state, lecture_text_state, chatbot, pages_state]
     )
+    find_input.submit(fn=find_pages, inputs=[pages_state, find_input], outputs=[find_output])
     submit_event = query_input.submit(
         fn=user_msg,
         inputs=[query_input, chatbot],

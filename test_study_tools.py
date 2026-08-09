@@ -42,3 +42,13 @@ def test_key_terms():
     assert tools.key_terms(text) == ["membrane", "cell", "mitochondria"]
     assert tools.key_terms(text, 1) == ["membrane"]
     assert tools.key_terms("") == []
+
+
+def test_exact_words_are_found_with_their_page():
+    pages = [("Water is\nH2O.", {"file": "a.pdf", "page": 1}), ("C++ (basics)", {"file": "a.pdf", "page": 2}), ("water IS wet", {"file": "b.pdf", "page": 7})]
+    result = tools.find_pages(pages, " water  is ")
+    assert "Found on 2 pages" in result and "**a.pdf p. 1**: ...Water is H2O...." in result and "b.pdf p. 7" in result
+    assert "Found on 1 page\n" in tools.find_pages(pages, "c++ (")
+    assert "Nothing found" in tools.find_pages(pages, "oxygen")
+    assert "two letters" in tools.find_pages(pages, " a ")
+    assert "3 more pages" in tools.find_pages(pages[:1] * 5, "water", 2)
