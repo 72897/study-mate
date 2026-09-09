@@ -1,0 +1,16 @@
+from types import SimpleNamespace
+
+import study_tools as tools
+
+
+def test_long_notes_are_sampled_from_start_to_end():
+    text = "".join(chr(97 + i // 5000) for i in range(100_000))
+    sample = tools.sample_text(text)
+    assert len(sample) < 12_100
+    assert sample[0] == text[0] and sample[-1] == text[-1]
+    assert tools.sample_text("short") == "short"
+
+
+def test_sources_are_listed_once_and_in_order():
+    pages = [SimpleNamespace(metadata={"file": "a.pdf", "page": page}) for page in (10, 2, 10)]
+    assert tools.source_list(pages) == "a.pdf p. 2, a.pdf p. 10"

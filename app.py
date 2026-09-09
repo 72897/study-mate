@@ -11,6 +11,7 @@ from langchain_classic.chains import create_history_aware_retriever, create_retr
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
+from study_tools import sample_text, source_list
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
@@ -44,17 +45,7 @@ def build_vectorstore(files):
     )
     return vectorstore, "\n".join(text for text, _ in pages)
 
-def sample_text(text, limit=12000, parts=6):
-    """Take pieces from the whole document, so questions do not cover only the first pages."""
-    if len(text) <= limit:
-        return text
-    size = limit // parts
-    step = (len(text) - size) // (parts - 1)
-    return "\n...\n".join(text[i * step : i * step + size] for i in range(parts - 1)) + "\n...\n" + text[-size:]
 
-def source_list(documents):
-    places = sorted({(doc.metadata["file"], doc.metadata["page"]) for doc in documents})
-    return ", ".join(f"{file} p. {page}" for file, page in places)
 def create_qa_chain(vectorstore, llm):
     # 1. Define prompt for history-aware retriever
     contextualize_q_system_prompt = (
