@@ -52,3 +52,10 @@ def test_exact_words_are_found_with_their_page():
     assert "Nothing found" in tools.find_pages(pages, "oxygen")
     assert "two letters" in tools.find_pages(pages, " a ")
     assert "3 more pages" in tools.find_pages(pages[:1] * 5, "water", 2)
+
+
+def test_scanned_pages_are_named():
+    page = lambda number, text: (text, {"file": "a.pdf", "page": number})
+    assert tools.scanned_pages([page(1, "long enough to be real text")]) == ""
+    assert tools.scanned_pages([page(1, " "), page(2, "12")]) == "No text on: a.pdf p. 1, a.pdf p. 2. Scanned pages cannot be read."
+    assert "and 2 more" in tools.scanned_pages([page(i, "") for i in range(7)])

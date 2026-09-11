@@ -87,3 +87,12 @@ def find_pages(pages, query, most=20):
         return "Nothing found. Try another word, or ask in the chat."
     more = f"\n\n{len(lines) - most} more pages" if len(lines) > most else ""
     return f"Found on {len(lines)} {'page' if len(lines) == 1 else 'pages'}\n\n" + "\n".join(lines[:most]) + more
+
+
+def scanned_pages(pages):
+    """Scanned pages are pictures, so nothing on them can be found or asked."""
+    places = [f"{place['file']} p. {place['page']}" for text, place in pages if len(text.strip()) < 20]
+    if not places:
+        return ""
+    shown = ", ".join(places[:5]) + (f" and {len(places) - 5} more" if len(places) > 5 else "")
+    return f"No text on: {shown}. Scanned pages cannot be read."
