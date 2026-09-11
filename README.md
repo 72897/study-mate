@@ -16,6 +16,8 @@ Before an exam there are hundreds of pages of slides and little time. Making fla
 
 - Several PDFs at once
 - Chat about the notes, with the file and page of each answer
+- Search for exact words on every page, without the AI
+- Main terms and reading time after the upload, and a warning about scanned pages
 - Flashcards and multiple-choice questions, 3 to 15 of each
 - Three levels, and cards in English, Hindi or Marathi
 - Download the cards and the chat as Markdown
