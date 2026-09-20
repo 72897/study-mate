@@ -14,3 +14,8 @@ def test_long_notes_are_sampled_from_start_to_end():
 def test_sources_are_listed_once_and_in_order():
     pages = [SimpleNamespace(metadata={"file": "a.pdf", "page": page}) for page in (10, 2, 10)]
     assert tools.source_list(pages) == "a.pdf p. 2, a.pdf p. 10"
+
+
+def test_notes_are_described():
+    assert tools.describe_notes("word " * 2000, 2) == "2 files, 2,000 words, about 10 min to read"
+    assert tools.describe_notes("one two") == "1 file, 2 words, about 1 min to read"

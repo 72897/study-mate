@@ -13,3 +13,9 @@ def sample_text(text, limit=12000, parts=6):
 def source_list(documents):
     places = sorted({(doc.metadata["file"], doc.metadata["page"]) for doc in documents})
     return ", ".join(f"{file} p. {page}" for file, page in places)
+
+
+def describe_notes(text, files=1):
+    words = len(text.split())
+    minutes = max(1, round(words / 200))  # a common reading speed
+    return f"{files} {'file' if files == 1 else 'files'}, {words:,} words, about {minutes} min to read"
