@@ -203,14 +203,16 @@ h1 {
     margin-bottom: 1.5rem;
 }
 """
-with gr.Blocks(head="""
+# Gradio 6 ignores this in Blocks(), so it is given to launch()
+dark_head = """
 <script>
 document.documentElement.classList.add('dark');
 document.addEventListener("DOMContentLoaded", function() {
     document.documentElement.classList.add('dark');
 });
 </script>
-""") as demo:
+"""
+with gr.Blocks() as demo:
     gr.HTML("<div style='text-align: center;'><h1>📘 GenAI Study Assistant</h1><p class='subtitle'>Your premium AI study companion for lecture notes and exam prep.</p></div>")
     # Stateful session variables
     qa_chain_state = gr.State(None)
@@ -314,4 +316,4 @@ document.addEventListener("DOMContentLoaded", function() {
         outputs=[flash_output, flash_file]
     )
 if __name__ == "__main__":
-    demo.launch(theme=gr.themes.Soft(primary_hue="blue", secondary_hue="indigo"), css=custom_css)
+    demo.launch(theme=gr.themes.Soft(primary_hue="blue", secondary_hue="indigo"), css=custom_css, head=dark_head)
