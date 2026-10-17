@@ -37,3 +37,10 @@ def study_prompt(text, count, level="Exam", language="English"):
         "Format the entire output as clean, beautiful Markdown. Use headers, bold text, blockquotes, or lists to make it highly readable and visually polished.\n\n"
         f"Lecture Text:\n{sample_text(text)}"
     )
+
+
+def chat_markdown(history, read=str):
+    """history is a list of {"role", "content"}. "read" turns the content into text."""
+    names = {"user": "Question", "assistant": "Answer"}
+    parts = [f"## {names.get(message['role'], message['role'])}\n\n{read(message['content']).strip()}" for message in history]
+    return "\n\n".join(["# Chat about my notes", *parts]) + "\n"

@@ -11,7 +11,7 @@ from langchain_classic.chains import create_history_aware_retriever, create_retr
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
-from study_tools import LEVELS, describe_notes, source_list, study_prompt
+from study_tools import LEVELS, chat_markdown, describe_notes, source_list, study_prompt
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
@@ -169,6 +169,12 @@ def generate_flashcards_handler(lecture_text, api_key, model_name, temp_val, cou
         return response, file.name
     except Exception as e:
         return f"❌ Generation failed: {str(e)}", None
+def save_chat(history):
+    if not history:
+        raise gr.Error("There is no chat to save yet.")
+    with tempfile.NamedTemporaryFile("w", suffix=".md", prefix="chat-", delete=False, encoding="utf-8") as file:
+        file.write(chat_markdown(history, extract_text_from_gradio_content))
+    return file.name
 # Custom CSS for modern dark-themed look
 custom_css = """
 body {
@@ -253,6 +259,8 @@ document.addEventListener("DOMContentLoaded", function() {
                         submit_btn = gr.Button("Send", variant="primary", scale=1)
                     
                     clear_btn = gr.ClearButton([query_input, chatbot], value="🗑️ Clear Chat")
+                    save_btn = gr.Button("Save chat")
+                    chat_file = gr.File(label="Chat as Markdown", interactive=False)
                 with gr.Tab("🃏 Study Center"):
                     flash_count = gr.Slider(3, 15, value=5, step=1, label="How many of each")
                     flash_level = gr.Radio(list(LEVELS), value="Exam", label="Level")
@@ -288,6 +296,7 @@ document.addEventListener("DOMContentLoaded", function() {
         inputs=[chatbot, qa_chain_state],
         outputs=[chatbot]
     )
+    save_btn.click(fn=save_chat, inputs=[chatbot], outputs=[chat_file])
     flash_btn.click(
         fn=generate_flashcards_handler,
         inputs=[lecture_text_state, api_key_input, model_dropdown, temp_slider, flash_count, flash_level, flash_language],

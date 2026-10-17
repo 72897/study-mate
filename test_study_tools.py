@@ -25,3 +25,8 @@ def test_the_prompt_has_the_choices_of_the_user():
     prompt = tools.study_prompt("Cells divide.", 7.0, "Hard", "Hindi")
     assert "1. 7 detailed" in prompt and "Write in Hindi" in prompt and "new case" in prompt
     assert prompt.endswith("Cells divide.")
+
+
+def test_a_chat_becomes_markdown():
+    history = [{"role": "user", "content": "What is ATP? "}, {"role": "assistant", "content": "Energy."}]
+    assert tools.chat_markdown(history) == "# Chat about my notes\n\n## Question\n\nWhat is ATP?\n\n## Answer\n\nEnergy.\n"
