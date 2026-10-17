@@ -19,3 +19,21 @@ def describe_notes(text, files=1):
     words = len(text.split())
     minutes = max(1, round(words / 200))  # a common reading speed
     return f"{files} {'file' if files == 1 else 'files'}, {words:,} words, about {minutes} min to read"
+
+
+LEVELS = {
+    "Basic": "Ask for definitions and simple facts.",
+    "Exam": "Ask what a normal university exam would ask.",
+    "Hard": "Ask questions that connect several ideas or apply them to a new case.",
+}
+
+
+def study_prompt(text, count, level="Exam", language="English"):
+    return (
+        "You are an expert study assistant. Based on the following lecture text, create:\n"
+        f"1. {int(count)} detailed Flashcards (Question & Answer format).\n"
+        f"2. {int(count)} Multiple-Choice Quiz questions with options (A, B, C, D) and specify the correct answer with a short explanation.\n\n"
+        f"{LEVELS[level]} Write in {language}.\n"
+        "Format the entire output as clean, beautiful Markdown. Use headers, bold text, blockquotes, or lists to make it highly readable and visually polished.\n\n"
+        f"Lecture Text:\n{sample_text(text)}"
+    )

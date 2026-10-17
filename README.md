@@ -17,6 +17,7 @@ Before an exam there are hundreds of pages of slides and little time. Making fla
 - Several PDFs at once
 - Chat about the notes, with the file and page of each answer
 - Flashcards and multiple-choice questions, 3 to 15 of each
+- Three levels, and cards in English, Hindi or Marathi
 - Download as Markdown
 - Choice of model and temperature
 

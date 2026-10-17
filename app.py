@@ -11,7 +11,7 @@ from langchain_classic.chains import create_history_aware_retriever, create_retr
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
-from study_tools import describe_notes, sample_text, source_list
+from study_tools import LEVELS, describe_notes, source_list, study_prompt
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
@@ -156,22 +156,14 @@ def bot_msg(history, qa_chain):
         new_history = history + [{"role": "assistant", "content": f"❌ Error: {str(e)}"}]
         
     return new_history
-def generate_flashcards_handler(lecture_text, api_key, model_name, temp_val, count=5):
+def generate_flashcards_handler(lecture_text, api_key, model_name, temp_val, count=5, level="Exam", language="English"):
     if not lecture_text:
         return "⚠️ Please upload and process PDFs first!", None
         
     try:
         llm = get_llm(api_key, model_name, temp_val)
         
-        prompt = (
-            "You are an expert study assistant. Based on the following lecture text, create:\n"
-            f"1. {int(count)} detailed Flashcards (Question & Answer format).\n"
-            f"2. {int(count)} Multiple-Choice Quiz questions with options (A, B, C, D) and specify the correct answer with a short explanation.\n\n"
-            "Format the entire output as clean, beautiful Markdown. Use headers, bold text, blockquotes, or lists to make it highly readable and visually polished.\n\n"
-            f"Lecture Text:\n{sample_text(lecture_text)}"
-        )
-        
-        response = llm.invoke(prompt).content
+        response = llm.invoke(study_prompt(lecture_text, count, level, language)).content
         with tempfile.NamedTemporaryFile("w", suffix=".md", prefix="study-", delete=False, encoding="utf-8") as file:
             file.write(response)
         return response, file.name
@@ -263,6 +255,8 @@ document.addEventListener("DOMContentLoaded", function() {
                     clear_btn = gr.ClearButton([query_input, chatbot], value="🗑️ Clear Chat")
                 with gr.Tab("🃏 Study Center"):
                     flash_count = gr.Slider(3, 15, value=5, step=1, label="How many of each")
+                    flash_level = gr.Radio(list(LEVELS), value="Exam", label="Level")
+                    flash_language = gr.Dropdown(["English", "Hindi", "Marathi"], value="English", label="Language")
                     flash_btn = gr.Button("✨ Generate Flashcards & Quiz", variant="primary")
                     flash_output = gr.Markdown(
                         value="*Upload PDFs in the sidebar and click the button above to generate your study material.*"
@@ -296,7 +290,7 @@ document.addEventListener("DOMContentLoaded", function() {
     )
     flash_btn.click(
         fn=generate_flashcards_handler,
-        inputs=[lecture_text_state, api_key_input, model_dropdown, temp_slider, flash_count],
+        inputs=[lecture_text_state, api_key_input, model_dropdown, temp_slider, flash_count, flash_level, flash_language],
         outputs=[flash_output, flash_file]
     )
 if __name__ == "__main__":

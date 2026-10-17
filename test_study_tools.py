@@ -19,3 +19,9 @@ def test_sources_are_listed_once_and_in_order():
 def test_notes_are_described():
     assert tools.describe_notes("word " * 2000, 2) == "2 files, 2,000 words, about 10 min to read"
     assert tools.describe_notes("one two") == "1 file, 2 words, about 1 min to read"
+
+
+def test_the_prompt_has_the_choices_of_the_user():
+    prompt = tools.study_prompt("Cells divide.", 7.0, "Hard", "Hindi")
+    assert "1. 7 detailed" in prompt and "Write in Hindi" in prompt and "new case" in prompt
+    assert prompt.endswith("Cells divide.")
