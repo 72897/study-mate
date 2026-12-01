@@ -1,5 +1,5 @@
 import os
-import shutil
+import uuid
 import gradio as gr
 import pypdf
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -13,35 +13,33 @@ from langchain_core.messages import HumanMessage, AIMessage
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
-    # Fallback order: user key -> env variable -> default key
-    key = api_key.strip() if api_key and api_key.strip() else os.environ.get(
-        "GROQ_API_KEY", 
-        "SECRET_KEY"
-    )
+    # Fallback order: user key -> env variable
+    key = (api_key or "").strip() or os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise ValueError("Enter a Groq API key or set the GROQ_API_KEY environment variable.")
     return ChatGroq(
         temperature=temperature,
         groq_api_key=key,
         model=model_name
     )
 def extract_text_from_pdf(file):
-    pdf_reader = pypdf.PdfReader(file.name)
+    pdf_reader = pypdf.PdfReader(getattr(file, "name", file))
     text = ""
     for page in pdf_reader.pages:
-        text += page.extract_text() + "\n"
+        text += (page.extract_text() or "") + "\n"
     return text
 def build_vectorstore(files):
-    # Clear old chroma_db files to prevent mixing collections
-    if os.path.exists("chroma_db"):
-        try:
-            shutil.rmtree("chroma_db")
-        except Exception as e:
-            print(f"Warning: Failed to clear old database folder: {e}")
     all_text = ""
     for file in files:
         all_text += extract_text_from_pdf(file)
     text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
     chunks = text_splitter.split_text(all_text)
-    vectorstore = Chroma.from_texts(chunks, embedding=embeddings, persist_directory="chroma_db")
+    if not chunks:
+        raise ValueError("No readable text was found in the uploaded PDFs.")
+    # A new in-memory collection per upload keeps users and uploads separate
+    vectorstore = Chroma.from_texts(
+        chunks, embedding=embeddings, collection_name=f"notes-{uuid.uuid4().hex}"
+    )
     return vectorstore, all_text
 def create_qa_chain(vectorstore, llm):
     # 1. Define prompt for history-aware retriever
