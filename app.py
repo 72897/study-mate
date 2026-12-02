@@ -93,16 +93,18 @@ def upload_pdfs_handler(files, api_key, model_name, temp_val):
         # Build vector store
         vectorstore, all_text, pages = build_vectorstore(files)
         
-        # Instantiate LLM
-        llm = get_llm(api_key, model_name, temp_val)
-        
-        # Create QA Chain
-        qa_chain = create_qa_chain(vectorstore, llm)
+        # The search needs no AI, so it stays usable without a key
+        qa_chain, problem = None, ""
+        try:
+            qa_chain = create_qa_chain(vectorstore, get_llm(api_key, model_name, temp_val))
+        except Exception as e:
+            problem = f"\n⚠️ Only the search is ready, the chat is not: {e}"
         
         terms = ", ".join(key_terms(all_text))
         status = f"✅ Notes are ready: {describe_notes(all_text, len(files))}"
         if terms:
             status += f"\nMain terms: {terms}"
+        status += problem
         if warning := scanned_pages(pages):
             status += f"\n⚠️ {warning}"
         return status, qa_chain, all_text, [], pages
