@@ -1,4 +1,5 @@
 import os
+import tempfile
 import uuid
 import gradio as gr
 import pypdf
@@ -22,25 +23,38 @@ def get_llm(api_key, model_name, temperature):
         groq_api_key=key,
         model=model_name
     )
-def extract_text_from_pdf(file):
-    pdf_reader = pypdf.PdfReader(getattr(file, "name", file))
-    text = ""
-    for page in pdf_reader.pages:
-        text += (page.extract_text() or "") + "\n"
-    return text
+def read_pdf(file):
+    """Return the text of each page together with where it came from."""
+    path = getattr(file, "name", file)
+    name = os.path.basename(path)
+    return [
+        (page.extract_text() or "", {"file": name, "page": number})
+        for number, page in enumerate(pypdf.PdfReader(path).pages, start=1)
+    ]
+
 def build_vectorstore(files):
-    all_text = ""
-    for file in files:
-        all_text += extract_text_from_pdf(file)
+    pages = [page for file in files for page in read_pdf(file)]
     text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-    chunks = text_splitter.split_text(all_text)
+    chunks = text_splitter.create_documents([text for text, _ in pages], [meta for _, meta in pages])
     if not chunks:
         raise ValueError("No readable text was found in the uploaded PDFs.")
     # A new in-memory collection per upload keeps users and uploads separate
-    vectorstore = Chroma.from_texts(
+    vectorstore = Chroma.from_documents(
         chunks, embedding=embeddings, collection_name=f"notes-{uuid.uuid4().hex}"
     )
-    return vectorstore, all_text
+    return vectorstore, "\n".join(text for text, _ in pages)
+
+def sample_text(text, limit=12000, parts=6):
+    """Take pieces from the whole document, so questions do not cover only the first pages."""
+    if len(text) <= limit:
+        return text
+    size = limit // parts
+    step = (len(text) - size) // (parts - 1)
+    return "\n...\n".join(text[i * step : i * step + size] for i in range(parts - 1)) + "\n...\n" + text[-size:]
+
+def source_list(documents):
+    places = sorted({(doc.metadata["file"], doc.metadata["page"]) for doc in documents})
+    return ", ".join(f"{file} p. {page}" for file, page in places)
 def create_qa_chain(vectorstore, llm):
     # 1. Define prompt for history-aware retriever
     contextualize_q_system_prompt = (
@@ -142,6 +156,8 @@ def bot_msg(history, qa_chain):
             "chat_history": langchain_history
         })
         answer = result["answer"]
+        if result.get("context"):
+            answer += f"\n\n*Found in: {source_list(result['context'])}*"
         new_history = history + [{"role": "assistant", "content": answer}]
     except Exception as e:
         import traceback
@@ -149,25 +165,27 @@ def bot_msg(history, qa_chain):
         new_history = history + [{"role": "assistant", "content": f"❌ Error: {str(e)}"}]
         
     return new_history
-def generate_flashcards_handler(lecture_text, api_key, model_name, temp_val):
+def generate_flashcards_handler(lecture_text, api_key, model_name, temp_val, count=5):
     if not lecture_text:
-        return "⚠️ Please upload and process PDFs first!"
+        return "⚠️ Please upload and process PDFs first!", None
         
     try:
         llm = get_llm(api_key, model_name, temp_val)
         
         prompt = (
             "You are an expert study assistant. Based on the following lecture text, create:\n"
-            "1. 5 detailed Flashcards (Question & Answer format).\n"
-            "2. 5 Multiple-Choice Quiz questions with options (A, B, C, D) and specify the correct answer with a short explanation.\n\n"
+            f"1. {int(count)} detailed Flashcards (Question & Answer format).\n"
+            f"2. {int(count)} Multiple-Choice Quiz questions with options (A, B, C, D) and specify the correct answer with a short explanation.\n\n"
             "Format the entire output as clean, beautiful Markdown. Use headers, bold text, blockquotes, or lists to make it highly readable and visually polished.\n\n"
-            f"Lecture Text:\n{lecture_text[:3000]}"
+            f"Lecture Text:\n{sample_text(lecture_text)}"
         )
         
         response = llm.invoke(prompt).content
-        return response
+        with tempfile.NamedTemporaryFile("w", suffix=".md", prefix="study-", delete=False, encoding="utf-8") as file:
+            file.write(response)
+        return response, file.name
     except Exception as e:
-        return f"❌ Generation failed: {str(e)}"
+        return f"❌ Generation failed: {str(e)}", None
 # Custom CSS for modern dark-themed look
 custom_css = """
 body {
@@ -213,8 +231,8 @@ document.addEventListener("DOMContentLoaded", function() {
                     type="password"
                 )
                 model_dropdown = gr.Dropdown(
-                    choices=["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
-                    value="llama-3.3-70b-versatile",
+                    choices=["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+                    value="openai/gpt-oss-120b",
                     label="Groq Model"
                 )
                 temp_slider = gr.Slider(
@@ -253,10 +271,12 @@ document.addEventListener("DOMContentLoaded", function() {
                     
                     clear_btn = gr.ClearButton([query_input, chatbot], value="🗑️ Clear Chat")
                 with gr.Tab("🃏 Study Center"):
+                    flash_count = gr.Slider(3, 15, value=5, step=1, label="How many of each")
                     flash_btn = gr.Button("✨ Generate Flashcards & Quiz", variant="primary")
                     flash_output = gr.Markdown(
                         value="*Upload PDFs in the sidebar and click the button above to generate your study material.*"
                     )
+                    flash_file = gr.File(label="Download as Markdown", interactive=False)
     # Event handlers
     upload_btn.click(
         fn=upload_pdfs_handler,
@@ -285,8 +305,8 @@ document.addEventListener("DOMContentLoaded", function() {
     )
     flash_btn.click(
         fn=generate_flashcards_handler,
-        inputs=[lecture_text_state, api_key_input, model_dropdown, temp_slider],
-        outputs=[flash_output]
+        inputs=[lecture_text_state, api_key_input, model_dropdown, temp_slider, flash_count],
+        outputs=[flash_output, flash_file]
     )
 if __name__ == "__main__":
     demo.launch(theme=gr.themes.Soft(primary_hue="blue", secondary_hue="indigo"), css=custom_css)
