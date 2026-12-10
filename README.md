@@ -1,97 +1,54 @@
-# 🎓 GenAI-Powered Study Assistant
+# Study assistant
 
-A student-focused Generative AI tool that helps in learning and interview preparation.  
-Built with **Gradio**, **Groq API**, **ChromaDB**, and **Hugging Face free embeddings**.
+Upload lecture PDFs, ask questions about them and make flashcards and quizzes.
 
----
+## The problem it solves
 
-## 🚀 Features
+Before an exam there are hundreds of pages of slides and little time. Making flashcards by hand takes longer than learning them.
 
-- 📄 **Lecture Summarization**  
-  Upload lecture PDFs/slides and get concise summaries.
+**What users run into**
 
-- 🧠 **Flashcards & Quizzes**  
-  Automatically generate flashcards and quizzes for revision.
+- It is hard to find where a topic is explained
+- Reading again feels like learning but is hard to remember
+- A general chatbot answers from the internet, not from the lecture
 
-- 🎯 **Placement Q&A Generator**  
-  Create practice interview questions & answers for placement preparation.
+## Features
 
-- 💬 **Chat with Context Memory**  
-  Ask questions with **chat history saved in ChromaDB** for contextual answers.
+- Several PDFs at once
+- Chat about the notes, with the file and page of each answer
+- Flashcards and multiple-choice questions, 3 to 15 of each
+- Download as Markdown
+- Choice of model and temperature
 
-- 🆓 **Free Embeddings**  
-  Uses Hugging Face embedding models for vector storage.
+## Built with
 
----
+- Python, Gradio and LangChain 1
+- Groq
+- ChromaDB and Hugging Face embeddings
 
-## 🛠️ Tech Stack
+## Run it locally
 
-- **Frontend/UI**: [Gradio](https://www.gradio.app/)  
-- **LLM API**: [Groq API](https://groq.com/) (free tier model)  
-- **Embeddings**: Hugging Face sentence-transformers  
-- **Database**: [ChromaDB](https://www.trychroma.com/) for vector storage & chat history  
-- **Framework**: LangChain (for chaining tasks and RAG pipeline)  
-- **Hosting**: Hugging Face Spaces (free deployment option)  
+You need Python 3.10 or newer.
 
----
-
-## 📂 Project Structure
-
-genai-study-assistant/
-│── app.py # Main Gradio app
-│── requirements.txt # Dependencies
-│── utils/
-│ ├── pdf_reader.py # Extract text from PDF/slides
-│ ├── qa_generator.py # Placement Q&A logic
-│ ├── quiz_generator.py # Flashcards & quiz creation
-│── db/
-│ └── chroma_store/ # ChromaDB storage
-│── README.md # Documentation
-
-yaml
-Copy
-Edit
-
----
-
-## ⚡ Installation & Usage
-
-1. **Clone this repository**
-   ```bash
-   git clone <repo-name>
-   cd genai-study-assistant
-Create virtual environment & install dependencies
-
-bash
-Copy
-Edit
+```bash
+git clone https://github.com/72897/study-mate.git
+cd study-mate
+python -m venv venv
+venv\Scripts\activate        # Linux and Mac: source venv/bin/activate
 pip install -r requirements.txt
-Set environment variables
+```
 
-bash
-Copy
-Edit
-export GROQ_API_KEY="your_groq_api_key"
-Run the app
-
-bash
-Copy
-Edit
+```bash
+set GROQ_API_KEY=your_key        # Linux and Mac: export GROQ_API_KEY=your_key
 python app.py
-Open in browser: http://localhost:7860
+```
 
-📌 Future Improvements
-Add support for voice-based queries
+Open http://localhost:7860.
 
-Multi-language summarization
+## Good to know
 
-Export flashcards to Anki or CSV
+The key can also be typed on the page. Get one at [console.groq.com](https://console.groq.com). Parts of your PDFs are sent to Groq to write the answers. Check important facts in the lecture itself.
 
-Integration with Google Drive / Notion
+## Author
 
-🙌 Contribution
-Pull requests are welcome!
-For major changes, please open an issue first to discuss what you would like to change.
-
-📜 License
-This project is licensed under the MIT License.
+Kunal Singh, [github.com/72897](https://github.com/72897)
