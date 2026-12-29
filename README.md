@@ -34,24 +34,53 @@ Before an exam there are hundreds of pages of slides and little time. Making fla
 - SQLite
 - pytest
 
-## Run it locally
+## How to run it
 
-You need Python 3.10 or newer.
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick "Add python.exe to PATH" in the installer.
 
-```bash
-git clone https://github.com/72897/study-mate.git
-cd study-mate
-python -m venv venv
-venv\Scripts\activate        # Linux and Mac: source venv/bin/activate
-pip install -r requirements.txt
-```
+2. On this page, click the green **Code** button, then **Download ZIP**. Extract the ZIP file.
 
-```bash
-set GROQ_API_KEY=your_key        # Linux and Mac: export GROQ_API_KEY=your_key
-python app.py
-```
+3. Open the extracted folder. On Windows, click the address bar, type `cmd` and press Enter. A black window opens in this folder.
 
-Open http://localhost:7860. Tests: `pytest`
+4. Install the libraries. They are about 1 GB, which takes 10 to 30 minutes on most connections.
+
+   Windows:
+
+   ```bat
+   python -m venv venv
+   venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+
+   Linux and Mac:
+
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   ```
+
+5. Get a free key at https://console.groq.com/keys. Start the app with your key in place of `your_key`.
+
+   Windows:
+
+   ```bat
+   set GROQ_API_KEY=your_key
+   python app.py
+   ```
+
+   Linux and Mac:
+
+   ```bash
+   export GROQ_API_KEY=your_key
+   python app.py
+   ```
+
+6. Open http://localhost:7860 in your browser. The first start downloads a small language model and can take two minutes.
+
+To stop the app, press Ctrl + C in the black window. Next time, open the black window in the folder again and only run `venv\Scripts\activate` (Linux and Mac: `source venv/bin/activate`) and the start command.
+
+You can also start without a key. Then the notes can be searched, but the chat and the quizzes do not work. Tests: `pip install pytest`, then `pytest`.
 
 ## Settings
 
