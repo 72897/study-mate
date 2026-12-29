@@ -1,6 +1,6 @@
 # Study assistant
 
-Upload lecture PDFs, ask questions about them and make flashcards and quizzes.
+Upload lecture PDFs, ask questions about them, take quizzes with a score and follow a plan until the exam.
 
 ## The problem it solves
 
@@ -14,6 +14,9 @@ Before an exam there are hundreds of pages of slides and little time. Making fla
 
 ## Features
 
+- Accounts with saved notes and chats
+- Quizzes with a score. Questions come back after 1, 2, 4, 8, 16 and 32 days, and sooner after a mistake
+- Plan until the exam that spreads all pages over the days and leaves time to repeat
 - Several PDFs at once
 - Chat about the notes, with the file and page of each answer
 - Search for exact words on every page, without the AI
@@ -28,6 +31,8 @@ Before an exam there are hundreds of pages of slides and little time. Making fla
 - Python, Gradio and LangChain 1
 - Groq
 - ChromaDB and Hugging Face embeddings
+- SQLite
+- pytest
 
 ## Run it locally
 
@@ -46,9 +51,18 @@ set GROQ_API_KEY=your_key        # Linux and Mac: export GROQ_API_KEY=your_key
 python app.py
 ```
 
-Open http://localhost:7860.
+Open http://localhost:7860. Tests: `pytest`
+
+## Settings
+
+| Name | Meaning |
+| --- | --- |
+| `GROQ_API_KEY` | Key for the AI |
+| `STUDY_DB` | File with accounts and notes, `study.db` by default |
 
 ## Good to know
+
+Passwords are stored as salted scrypt hashes. The notes themselves are not encrypted, so protect the file `study.db` and make copies of it. There are no emails, so a lost password cannot be reset. After reloading the page you have to sign in again.
 
 The key can also be typed on the page. Get one at [console.groq.com](https://console.groq.com). Parts of your PDFs are sent to Groq to write the answers. Check important facts in the lecture itself.
 

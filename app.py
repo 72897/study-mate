@@ -11,7 +11,10 @@ from langchain_classic.chains import create_history_aware_retriever, create_retr
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
+import quiz
+from storage import Problem, Store
 from study_tools import LEVELS, chat_markdown, clean_text, describe_notes, find_pages, key_terms, scanned_pages, source_list, study_prompt
+store = Store()
 # HuggingFace Embeddings
 embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mpnet-base-v2")
 def get_llm(api_key, model_name, temperature):
@@ -35,6 +38,10 @@ def read_pdf(file):
 
 def build_vectorstore(files):
     pages = [page for file in files for page in read_pdf(file)]
+    return index_pages(pages), "\n".join(text for text, _ in pages), pages
+
+
+def index_pages(pages):
     text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
     chunks = text_splitter.create_documents([text for text, _ in pages], [meta for _, meta in pages])
     if not chunks:
@@ -43,7 +50,7 @@ def build_vectorstore(files):
     vectorstore = Chroma.from_documents(
         chunks, embedding=embeddings, collection_name=f"notes-{uuid.uuid4().hex}"
     )
-    return vectorstore, "\n".join(text for text, _ in pages), pages
+    return vectorstore
 
 
 def create_qa_chain(vectorstore, llm):
@@ -183,6 +190,153 @@ def save_chat(history):
     with tempfile.NamedTemporaryFile("w", suffix=".md", prefix="chat-", delete=False, encoding="utf-8") as file:
         file.write(chat_markdown(history, extract_text_from_gradio_content))
     return file.name
+def plain_chat(history):
+    return [{"role": msg["role"], "content": extract_text_from_gradio_content(msg["content"])} for msg in history or []]
+
+
+def need(user):
+    if not user:
+        raise gr.Error("Sign in first.")
+    return user["id"]
+
+
+def notebook_list(user, chosen=None):
+    return gr.Dropdown(choices=store.notebooks(user["id"]) if user else [], value=chosen)
+
+
+def sign_in(name, password, new):
+    try:
+        user = store.register(name, password) if new else store.login(name, password)
+    except Problem as problem:
+        raise gr.Error(str(problem)) from None
+    # The password field is emptied, so it does not stay on the screen
+    return user, f"Signed in as **{user['name']}**", "", notebook_list(user), None, show_progress(user)
+
+
+def sign_out():
+    return None, "Not signed in. Everything works, but nothing is kept.", "", notebook_list(None), None, show_progress(None), [], None, "", [], None, "Signed out.", *quiz_view(None)
+
+
+def save_notes(user, title, pages, history):
+    try:
+        notebook = store.save_notebook(need(user), title, pages, plain_chat(history))
+    except Problem as problem:
+        raise gr.Error(str(problem)) from None
+    gr.Info("Saved. The chat is kept from now on.")
+    return notebook_list(user, notebook), notebook
+
+
+def open_notes(user, chosen, api_key, model_name, temp_val):
+    try:
+        saved = store.open_notebook(need(user), chosen)
+    except Problem as problem:
+        raise gr.Error(str(problem)) from None
+    text = "\n".join(page for page, _ in saved["pages"])
+    status = f"✅ Opened {saved['title']}"
+    chain = None
+    try:
+        chain = create_qa_chain(index_pages(saved["pages"]), get_llm(api_key, model_name, temp_val))
+    except Exception as e:
+        status += f"\n⚠️ Only the search is ready, the chat is not: {e}"
+    return status, chain, text, saved["chat"], saved["pages"], saved["id"]
+
+
+def delete_notes(user, chosen, sure):
+    if not sure:
+        raise gr.Error("Tick the box first. Deleted notes cannot be brought back.")
+    try:
+        store.delete_notebook(need(user), chosen)
+    except Problem as problem:
+        raise gr.Error(str(problem)) from None
+    return notebook_list(user), None, False
+
+
+def keep_chat(user, notebook, history):
+    if user and notebook:
+        store.save_chat(user["id"], notebook, plain_chat(history))
+
+
+def show_progress(user):
+    if not user:
+        return "*Sign in to repeat questions on the right day and to see your results.*"
+    report = store.progress(user["id"])
+    cards = report["cards"]
+    lines = [f"**{cards['due']}** of {cards['total']} questions are due today. You know **{cards['firm']}** well."]
+    if report["results"]:
+        lines += ["", "| Day | Right answers |", "| --- | --- |"]
+        lines += [f"| {day} | {right} of {total} ({right * 100 // total}%) |" for day, right, total in report["results"]]
+    return "\n".join(lines)
+
+
+def quiz_view(state, note=""):
+    """Values for: state, question, options, feedback, check button, next button."""
+    if not state:
+        return None, note, gr.Radio(choices=[], value=None, visible=False), "", gr.Button(visible=False), gr.Button(visible=False)
+    if quiz.finished(state):
+        total = len(state["cards"])
+        return None, f"### {state['correct']} of {total} right", gr.Radio(choices=[], value=None, visible=False), "", gr.Button(visible=False), gr.Button(visible=False)
+    card = state["cards"][state["at"]]
+    return (
+        state,
+        f"**Question {state['at'] + 1} of {len(state['cards'])}**\n\n{card['question']}",
+        gr.Radio(choices=card["options"], value=None, visible=True, interactive=True),
+        "",
+        gr.Button(visible=True),
+        gr.Button(visible=False),
+    )
+
+
+def make_quiz(user, notebook, lecture_text, api_key, model_name, temp_val, count, level, language):
+    if not lecture_text:
+        return quiz_view(None, "⚠️ Upload or open notes first.")
+    try:
+        answer = get_llm(api_key, model_name, temp_val).invoke(quiz.quiz_prompt(lecture_text, count, level, language)).content
+        cards = quiz.read_quiz(answer)
+    except Exception as e:
+        return quiz_view(None, f"❌ {e}")
+    if user:
+        cards = store.add_cards(user["id"], notebook, cards)
+    return quiz_view(quiz.start(cards))
+
+
+def repeat_quiz(user):
+    cards = store.due_cards(need(user))
+    return quiz_view(quiz.start(cards)) if cards else quiz_view(None, "Nothing is due today. Well done!")
+
+
+def check_answer(user, state, choice):
+    if not state:
+        raise gr.Error("Start a quiz first.")
+    if choice is None:
+        raise gr.Error("Choose an answer first.")
+    card, first = state["cards"][state["at"]], not state["checked"]
+    state, right = quiz.check(state, choice)
+    feedback = "✅ Right." if right else f"❌ The right answer is: **{card['options'][card['answer']]}**"
+    if card["why"]:
+        feedback += f" {card['why']}"
+    if user and first and card.get("id"):
+        wait = store.answer(user["id"], card["id"], right)
+        if wait:
+            feedback += f"\n\nThis question comes back in {wait} {'day' if wait == 1 else 'days'}."
+    return state, feedback, gr.Radio(interactive=False), gr.Button(visible=False), gr.Button(visible=True)
+
+
+def next_question(user, state):
+    if not state:
+        return *quiz_view(None), show_progress(user)
+    state = quiz.forward(state)
+    if quiz.finished(state) and user:
+        store.add_result(user["id"], state["correct"], len(state["cards"]))
+    return *quiz_view(state), show_progress(user)
+
+
+def make_plan(pages, exam):
+    try:
+        return quiz.revision_plan(pages, exam)
+    except ValueError as problem:
+        raise gr.Error(str(problem)) from None
+
+
 # Custom CSS for modern dark-themed look
 custom_css = """
 body {
@@ -220,9 +374,27 @@ with gr.Blocks() as demo:
     qa_chain_state = gr.State(None)
     lecture_text_state = gr.State("")
     pages_state = gr.State([])
+    user_state = gr.State(None)
+    notebook_state = gr.State(None)
+    quiz_state = gr.State(None)
     with gr.Row():
         # Sidebar config
         with gr.Column(scale=1, min_width=320):
+            with gr.Accordion("👤 Account and saved notes", open=True):
+                account_text = gr.Markdown("Not signed in. Everything works, but nothing is kept.")
+                name_input = gr.Textbox(label="Name", max_length=40)
+                password_input = gr.Textbox(label="Password (at least 10 characters)", type="password", max_length=200)
+                with gr.Row():
+                    login_btn = gr.Button("Sign in", variant="primary", min_width=80)
+                    register_btn = gr.Button("Create account", min_width=80)
+                    logout_btn = gr.Button("Sign out", min_width=80)
+                notebook_choice = gr.Dropdown(choices=[], label="My notes")
+                with gr.Row():
+                    open_btn = gr.Button("Open", min_width=80)
+                    delete_btn = gr.Button("Delete", variant="stop", min_width=80)
+                delete_sure = gr.Checkbox(label="Yes, delete these notes and their questions")
+                title_input = gr.Textbox(label="Title for the uploaded notes", max_length=80)
+                save_notes_btn = gr.Button("Save notes")
             with gr.Group():
                 gr.Markdown("### ⚙️ Settings")
                 api_key_input = gr.Textbox(
@@ -275,6 +447,24 @@ with gr.Blocks() as demo:
                 with gr.Tab("🔎 Find"):
                     find_input = gr.Textbox(label="Exact words", placeholder="Press Enter to search all pages")
                     find_output = gr.Markdown()
+                with gr.Tab("✅ Quiz"):
+                    progress_text = gr.Markdown(show_progress(None))
+                    with gr.Row():
+                        quiz_count = gr.Slider(3, 15, value=5, step=1, label="Questions")
+                        quiz_level = gr.Radio(list(LEVELS), value="Exam", label="Level")
+                        quiz_language = gr.Dropdown(["English", "Hindi", "Marathi"], value="English", label="Language")
+                    with gr.Row():
+                        quiz_btn = gr.Button("New quiz from my notes", variant="primary")
+                        repeat_btn = gr.Button("Repeat the due questions")
+                    quiz_question = gr.Markdown()
+                    quiz_options = gr.Radio(choices=[], label="Your answer", visible=False)
+                    quiz_feedback = gr.Markdown()
+                    check_btn = gr.Button("Check my answer", variant="primary", visible=False)
+                    next_btn = gr.Button("Next", variant="primary", visible=False)
+                with gr.Tab("📅 Plan"):
+                    exam_input = gr.Textbox(label="Exam date", placeholder="2027-03-25", max_length=10)
+                    plan_btn = gr.Button("Make a plan", variant="primary")
+                    plan_output = gr.Markdown()
                 with gr.Tab("🃏 Study Center"):
                     flash_count = gr.Slider(3, 15, value=5, step=1, label="How many of each")
                     flash_level = gr.Radio(list(LEVELS), value="Exam", label="Level")
@@ -289,7 +479,33 @@ with gr.Blocks() as demo:
         fn=upload_pdfs_handler,
         inputs=[pdf_input, api_key_input, model_dropdown, temp_slider],
         outputs=[status_output, qa_chain_state, lecture_text_state, chatbot, pages_state]
+    ).then(fn=lambda: None, outputs=[notebook_state])
+    account = [user_state, account_text, password_input, notebook_choice, notebook_state, progress_text]
+    quiz_parts = [quiz_state, quiz_question, quiz_options, quiz_feedback, check_btn, next_btn]
+    login_btn.click(fn=lambda name, password: sign_in(name, password, False), inputs=[name_input, password_input], outputs=account, api_name=False)
+    register_btn.click(fn=lambda name, password: sign_in(name, password, True), inputs=[name_input, password_input], outputs=account, api_name=False)
+    logout_btn.click(
+        fn=sign_out,
+        outputs=[*account, chatbot, qa_chain_state, lecture_text_state, pages_state, pdf_input, status_output, *quiz_parts]
     )
+    save_notes_btn.click(fn=save_notes, inputs=[user_state, title_input, pages_state, chatbot], outputs=[notebook_choice, notebook_state])
+    open_btn.click(
+        fn=open_notes,
+        inputs=[user_state, notebook_choice, api_key_input, model_dropdown, temp_slider],
+        outputs=[status_output, qa_chain_state, lecture_text_state, chatbot, pages_state, notebook_state]
+    )
+    delete_btn.click(
+        fn=delete_notes, inputs=[user_state, notebook_choice, delete_sure], outputs=[notebook_choice, notebook_state, delete_sure]
+    ).success(fn=show_progress, inputs=[user_state], outputs=[progress_text])
+    quiz_btn.click(
+        fn=make_quiz,
+        inputs=[user_state, notebook_state, lecture_text_state, api_key_input, model_dropdown, temp_slider, quiz_count, quiz_level, quiz_language],
+        outputs=quiz_parts
+    ).then(fn=show_progress, inputs=[user_state], outputs=[progress_text])
+    repeat_btn.click(fn=repeat_quiz, inputs=[user_state], outputs=quiz_parts)
+    check_btn.click(fn=check_answer, inputs=[user_state, quiz_state, quiz_options], outputs=[quiz_state, quiz_feedback, quiz_options, check_btn, next_btn])
+    next_btn.click(fn=next_question, inputs=[user_state, quiz_state], outputs=[*quiz_parts, progress_text])
+    plan_btn.click(fn=make_plan, inputs=[pages_state, exam_input], outputs=[plan_output])
     find_input.submit(fn=find_pages, inputs=[pages_state, find_input], outputs=[find_output])
     submit_event = query_input.submit(
         fn=user_msg,
@@ -300,7 +516,7 @@ with gr.Blocks() as demo:
         fn=bot_msg,
         inputs=[chatbot, qa_chain_state],
         outputs=[chatbot]
-    )
+    ).then(fn=keep_chat, inputs=[user_state, notebook_state, chatbot])
     click_event = submit_btn.click(
         fn=user_msg,
         inputs=[query_input, chatbot],
@@ -310,7 +526,7 @@ with gr.Blocks() as demo:
         fn=bot_msg,
         inputs=[chatbot, qa_chain_state],
         outputs=[chatbot]
-    )
+    ).then(fn=keep_chat, inputs=[user_state, notebook_state, chatbot])
     save_btn.click(fn=save_chat, inputs=[chatbot], outputs=[chat_file])
     flash_btn.click(
         fn=generate_flashcards_handler,
